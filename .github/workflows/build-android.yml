@@ -1,4 +1,6 @@
 name: Build Android APK
+# Requires UNITY_LICENSE / UNITY_EMAIL / UNITY_PASSWORD secrets.
+# See UNITY_LICENSE_SETUP.md for the GameCI v4 activation method.
 
 on:
   push:
