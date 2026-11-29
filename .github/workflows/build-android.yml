@@ -30,6 +30,7 @@ jobs:
         with:
           unityVersion: 6000.6.11f1
           targetPlatform: Android
+          containerRegistryImageVersion: '4'
           buildMethod: AndroidBuild.Perform
 
       - name: Upload APK
