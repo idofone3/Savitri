@@ -32,9 +32,6 @@ public class NetworkGameBootstrap : MonoBehaviour
         manager = NetworkManager.Singleton;
         transport = GetComponent<UnityTransport>();
         addressInput = address;
-
-        GameObject scenePlayer = GameObject.Find("CapsulePlayer");
-        if (scenePlayer != null) scenePlayer.SetActive(false);
     }
 
     private void Start()

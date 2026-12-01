@@ -35,10 +35,21 @@ public class JoystickCapsuleController : NetworkBehaviour
         if (cameraTransform == null) return;
 
         cameraTransform.gameObject.SetActive(IsOwner);
-        if (IsOwner)
+        if (!IsOwner) return;
+
+        Camera localCamera = cameraTransform.GetComponent<Camera>();
+        if (localCamera != null)
         {
-            Camera camera = cameraTransform.GetComponent<Camera>();
-            if (camera != null) camera.enabled = true;
+            localCamera.enabled = true;
+            localCamera.tag = "MainCamera";
+        }
+
+        // Only one camera may render. The menu camera is disabled once the
+        // networked player spawns, so the view never alternates between two.
+        foreach (Camera other in FindObjectsByType<Camera>())
+        {
+            if (other == localCamera) continue;
+            other.gameObject.SetActive(false);
         }
     }
 
