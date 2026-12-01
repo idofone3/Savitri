@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 
@@ -23,6 +24,11 @@ public class JoystickCapsuleController : NetworkBehaviour
 
     public bool JumpHeld { get; set; }
 
+    private readonly NetworkVariable<FixedString64Bytes> playerName =
+        new NetworkVariable<FixedString64Bytes>(default,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
     private CharacterController controller;
     private float yaw;
     private float pitch;
@@ -34,12 +40,16 @@ public class JoystickCapsuleController : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         gameObject.tag = "Player";
+        playerName.OnValueChanged += OnPlayerNameChanged;
 
         // Your own capsule is invisible in first person; other players' capsules show.
         Renderer capsuleRenderer = GetComponent<Renderer>();
         if (capsuleRenderer != null) capsuleRenderer.enabled = !IsOwner;
 
-        if (IsServer) SetSpawnPoint();
+        SetSpawnPoint();
+
+        if (IsOwner)
+            playerName.Value = new FixedString64Bytes(NetworkGameBootstrap.PlayerName);
         if (IsOwner)
         {
             yaw = transform.eulerAngles.y;
@@ -67,20 +77,26 @@ public class JoystickCapsuleController : NetworkBehaviour
         }
     }
 
+    private void OnPlayerNameChanged(FixedString64Bytes previous, FixedString64Bytes current)
+    {
+        if (!string.IsNullOrEmpty(current.ToString()))
+            NetworkGameBootstrap.AddJoinMessage(current.ToString());
+    }
+
     private void SetSpawnPoint()
     {
-        var ids = NetworkManager.Singleton.ConnectedClientsIds;
-        int index = 0;
-        for (int i = 0; i < ids.Count; i++)
-        {
-            if (ids[i] == OwnerClientId) { index = i; break; }
-        }
-
-        float offset = (index - (ids.Count - 1) * 0.5f) * 2.5f;
-        float yawOffset = index == 0 ? 90f : -90f;
+        // Deterministic on every peer: host (client 0) left, first client right.
+        bool hostSide = OwnerClientId % 2 == 0;
+        float x = hostSide ? -1.25f : 1.25f;
+        float yawOffset = hostSide ? 90f : -90f;
         transform.SetPositionAndRotation(
-            new Vector3(offset, 1f, 0f),
+            new Vector3(x, 1f, 0f),
             Quaternion.Euler(0f, yawOffset, 0f));
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        playerName.OnValueChanged -= OnPlayerNameChanged;
     }
 
     private void Awake()
