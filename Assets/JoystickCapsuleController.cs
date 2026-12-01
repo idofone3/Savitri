@@ -32,8 +32,14 @@ public class JoystickCapsuleController : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        if (!IsOwner && cameraTransform != null)
-            cameraTransform.gameObject.SetActive(false);
+        if (cameraTransform == null) return;
+
+        cameraTransform.gameObject.SetActive(IsOwner);
+        if (IsOwner)
+        {
+            Camera camera = cameraTransform.GetComponent<Camera>();
+            if (camera != null) camera.enabled = true;
+        }
     }
 
     private void Awake()

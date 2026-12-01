@@ -14,6 +14,8 @@ public class NetworkGameBootstrap : MonoBehaviour
     [SerializeField] private ushort port = 7777;
 
     private string addressInput;
+    private NetworkManager manager;
+    private UnityTransport transport;
 
     private void Awake()
     {
@@ -27,49 +29,59 @@ public class NetworkGameBootstrap : MonoBehaviour
             }
         }
 
-        if (NetworkManager.Singleton == null) return;
-
-        ConfigureTransport();
-
-        if (playerPrefab != null && NetworkManager.Singleton.NetworkConfig != null)
-            NetworkManager.Singleton.NetworkConfig.PlayerPrefab = playerPrefab;
+        manager = NetworkManager.Singleton;
+        transport = GetComponent<UnityTransport>();
+        addressInput = address;
 
         GameObject scenePlayer = GameObject.Find("CapsulePlayer");
         if (scenePlayer != null) scenePlayer.SetActive(false);
-
-        addressInput = address;
     }
 
     private void Start()
     {
+        Configure();
 #if UNITY_SERVER
         StartServer();
 #endif
     }
 
-    private void ConfigureTransport()
+    private void Configure()
     {
-        UnityTransport transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
-        if (transport == null) return;
-        transport.SetConnectionData(address, port);
+        if (manager == null) manager = NetworkManager.Singleton;
+        if (manager == null) return;
+        if (transport == null) transport = GetComponent<UnityTransport>();
+
+        if (manager.NetworkConfig == null)
+            manager.NetworkConfig = new NetworkConfig();
+
+        if (transport != null)
+        {
+            manager.NetworkConfig.NetworkTransport = transport;
+            transport.SetConnectionData(address, port);
+        }
+
+        if (playerPrefab != null)
+            manager.NetworkConfig.PlayerPrefab = playerPrefab;
     }
 
     public void StartHost()
     {
-        ConfigureTransport();
-        NetworkManager.Singleton.StartHost();
+        Configure();
+        if (manager != null) manager.StartHost();
     }
 
     public void StartClient()
     {
-        NetworkManager.Singleton.GetComponent<UnityTransport>()?.SetConnectionData(addressInput, port);
-        NetworkManager.Singleton.StartClient();
+        Configure();
+        if (manager == null || transport == null) return;
+        transport.SetConnectionData(addressInput, port);
+        manager.StartClient();
     }
 
     public void StartServer()
     {
-        ConfigureTransport();
-        NetworkManager.Singleton.StartServer();
+        Configure();
+        if (manager != null) manager.StartServer();
     }
 
     private void OnGUI()
@@ -77,14 +89,20 @@ public class NetworkGameBootstrap : MonoBehaviour
 #if UNITY_SERVER
         return;
 #else
-        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening) return;
+        if (manager != null && manager.IsListening) return;
 
-        GUILayout.BeginArea(new Rect(20f, 20f, 320f, 180f), GUI.skin.box);
-        GUILayout.Label("Multiplayer");
-        addressInput = GUILayout.TextField(addressInput);
+        GUIStyle label = new GUIStyle(GUI.skin.label) { fontSize = 28 };
+        GUIStyle field = new GUIStyle(GUI.skin.textField) { fontSize = 28, fixedHeight = 50f };
+        GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 28, fixedHeight = 60f };
 
-        if (GUILayout.Button("Host")) StartHost();
-        if (GUILayout.Button("Client")) StartClient();
+        GUILayout.BeginArea(new Rect(20f, 20f, 640f, 320f), GUI.skin.box);
+        GUILayout.Label("Multiplayer", label);
+        GUILayout.Space(12f);
+        addressInput = GUILayout.TextField(addressInput, field);
+        GUILayout.Space(12f);
+        if (GUILayout.Button("Host", button)) StartHost();
+        GUILayout.Space(8f);
+        if (GUILayout.Button("Client", button)) StartClient();
         GUILayout.EndArea();
 #endif
     }
