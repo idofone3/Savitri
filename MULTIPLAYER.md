@@ -28,6 +28,20 @@ Unity Transport 2.6.0 over UDP.
 - Linux dedicated server: `build-linux-server.yml` builds only
   `Assets/Scenes/NightJoystick_Scene.unity` via `DedicatedServerBuild.Perform()`.
 
+## Connecting clients
+
+Enter a **Name**, then:
+
+- **Local test:** Host in one instance, Client with `127.0.0.1` in another.
+- **Deployed server:** leave Host alone. Enter the playit.gg UDP address from
+  the Railway deployment and click **Client**.
+
+Each connected player shows **"X joined"** on screen. Players spawn face to face
+at `X = -1.25` and `X = +1.25`, look/movement is owner-authoritative, and the
+other player's textured capsule is visible in realtime.
+
+See `idofone3/Savitri-Dedicated-Server/DEPLOY_GUIDE.md` for Railway and playit.gg steps.
+
 This is the networking foundation: player movement and jumping are synchronized.
 Gameplay state (horror entities, collectibles, win conditions) still needs to be
 converted to `NetworkVariable`/RPCs as a later phase.
