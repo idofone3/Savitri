@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -13,13 +12,7 @@ public static class DedicatedServerBuild
 {
     public static void Perform()
     {
-        string[] scenes = EditorBuildSettings.scenes
-            .Where(scene => scene.enabled)
-            .Select(scene => scene.path)
-            .ToArray();
-
-        if (scenes.Length == 0)
-            throw new Exception("DedicatedServerBuild: no enabled scenes in EditorBuildSettings.");
+        string[] scenes = { "Assets/Scenes/NightJoystick_Scene.unity" };
 
         PlayerSettings.productName = "SavitriServer";
         PlayerSettings.dedicatedServerOptimizations = true;

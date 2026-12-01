@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/NightJoystick_Scene.unity
+    guid: db9849344f9ffa143b662440d4e7c727
+  - enabled: 1
     path: Assets/Savitri_Scene.unity
     guid: 0ed19ce84e4ffb44fac9aa5026d1d27a
   - enabled: 1

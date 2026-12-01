@@ -1,23 +1,26 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using Unity.Netcode;
 
 /// <summary>
-/// First-person capsule movement driven by the imported Joystick Pack VariableJoystick.
-/// Mouse (desktop) or right-side touch drag (mobile) controls look.
-/// Keyboard/WASD is kept for editor testing.
+/// First-person capsule movement driven by the Joystick Pack VariableJoystick.
+/// Owner-only input; NetworkTransform handles replication to other clients.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public class JoystickCapsuleController : MonoBehaviour
+public class JoystickCapsuleController : NetworkBehaviour
 {
     [SerializeField] private VariableJoystick joystick;
     [SerializeField] private Transform cameraTransform;
     [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float jumpSpeed = 6f;
     [SerializeField] private float gravity = -20f;
     [SerializeField] private float mouseLookSensitivity = 0.12f;
     [SerializeField] private float touchLookSensitivity = 0.08f;
     [SerializeField] private float minPitch = -80f;
     [SerializeField] private float maxPitch = 80f;
+
+    public bool JumpHeld { get; set; }
 
     private CharacterController controller;
     private float yaw;
@@ -26,6 +29,12 @@ public class JoystickCapsuleController : MonoBehaviour
     private int lookTouchId = -1;
     private Vector2 lookPrevious;
     private bool cursorLocked;
+
+    public override void OnNetworkSpawn()
+    {
+        if (!IsOwner && cameraTransform != null)
+            cameraTransform.gameObject.SetActive(false);
+    }
 
     private void Awake()
     {
@@ -48,7 +57,12 @@ public class JoystickCapsuleController : MonoBehaviour
 
     private void Start()
     {
-        cursorLocked = Application.isMobilePlatform == false;
+        if (!IsOwner) return;
+
+        if (joystick == null)
+            joystick = FindAnyObjectByType<VariableJoystick>();
+
+        cursorLocked = !Application.isMobilePlatform;
         if (cursorLocked)
         {
             Cursor.lockState = CursorLockMode.Locked;
@@ -58,6 +72,8 @@ public class JoystickCapsuleController : MonoBehaviour
 
     private void Update()
     {
+        if (!IsOwner) return;
+
         HandleLook();
 
         Vector2 input = joystick != null ? joystick.Direction : Vector2.zero;
@@ -75,9 +91,17 @@ public class JoystickCapsuleController : MonoBehaviour
         Vector3 move = transform.forward * input.y + transform.right * input.x;
         if (move.sqrMagnitude > 1f) move.Normalize();
 
-        if (controller.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
-        verticalVelocity += gravity * Time.deltaTime;
+        if (controller.isGrounded)
+        {
+            if (verticalVelocity < 0f) verticalVelocity = -2f;
+            if (JumpHeld)
+            {
+                verticalVelocity = jumpSpeed;
+                JumpHeld = false;
+            }
+        }
 
+        verticalVelocity += gravity * Time.deltaTime;
         controller.Move((move * moveSpeed + Vector3.up * verticalVelocity) * Time.deltaTime);
     }
 
