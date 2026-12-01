@@ -1,0 +1,61 @@
+name: Build Linux Dedicated Server
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build-server:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Restore Library cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Server-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Server-
+
+      - name: Build dedicated server
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.6.11f1
+          targetPlatform: StandaloneLinux64
+          containerRegistryImageVersion: '4'
+          buildMethod: DedicatedServerBuild.Perform
+
+      - name: Package server
+        run: tar -czf server-linux.tar.gz -C Builds/Server .
+
+      - name: Publish server artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view server-latest >/dev/null 2>&1 \
+            && gh release upload server-latest server-linux.tar.gz --clobber \
+            || gh release create server-latest server-linux.tar.gz \
+                 --title "Savitri Linux dedicated server" \
+                 --notes "Headless server build. Deploy with the Savitri-Dedicated-Server repo."
