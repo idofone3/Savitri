@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 
 /// <summary>
 /// First-person capsule movement driven by the Joystick Pack VariableJoystick.
@@ -32,8 +33,21 @@ public class JoystickCapsuleController : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        if (cameraTransform == null) return;
+        gameObject.tag = "Player";
 
+        // Your own capsule is invisible in first person; other players' capsules show.
+        Renderer capsuleRenderer = GetComponent<Renderer>();
+        if (capsuleRenderer != null) capsuleRenderer.enabled = !IsOwner;
+
+        if (IsServer) SetSpawnPoint();
+        if (IsOwner)
+        {
+            yaw = transform.eulerAngles.y;
+            pitch = 0f;
+            if (cameraTransform != null) cameraTransform.localRotation = Quaternion.identity;
+        }
+
+        if (cameraTransform == null) return;
         cameraTransform.gameObject.SetActive(IsOwner);
         if (!IsOwner) return;
 
@@ -53,9 +67,30 @@ public class JoystickCapsuleController : NetworkBehaviour
         }
     }
 
+    private void SetSpawnPoint()
+    {
+        var ids = NetworkManager.Singleton.ConnectedClientsIds;
+        int index = 0;
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (ids[i] == OwnerClientId) { index = i; break; }
+        }
+
+        float offset = (index - (ids.Count - 1) * 0.5f) * 2.5f;
+        float yawOffset = index == 0 ? 90f : -90f;
+        transform.SetPositionAndRotation(
+            new Vector3(offset, 1f, 0f),
+            Quaternion.Euler(0f, yawOffset, 0f));
+    }
+
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+
+        NetworkTransform networkTransform = GetComponent<NetworkTransform>();
+        if (networkTransform != null)
+            networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+
         yaw = transform.eulerAngles.y;
 
         if (cameraTransform == null)
