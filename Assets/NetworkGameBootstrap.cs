@@ -19,6 +19,7 @@ public class NetworkGameBootstrap : MonoBehaviour
 
     private string nameInput = "Player";
     private string addressInput;
+    private string portInput = "7777";
     private NetworkManager manager;
     private UnityTransport transport;
 
@@ -84,8 +85,27 @@ public class NetworkGameBootstrap : MonoBehaviour
         if (!CommitName()) return;
         Configure();
         if (manager == null || transport == null) return;
-        transport.SetConnectionData(addressInput, port);
+
+        string host = addressInput;
+        ushort clientPort = ushort.TryParse(portInput, out ushort parsedPort) ? parsedPort : port;
+        ParseEndpoint(ref host, ref clientPort);
+
+        transport.SetConnectionData(host, clientPort);
         manager.StartClient();
+    }
+
+    private static void ParseEndpoint(ref string host, ref ushort clientPort)
+    {
+        host = host.Trim();
+        int colon = host.LastIndexOf(':');
+        if (colon <= 0 || colon == host.Length - 1) return;
+
+        string portText = host.Substring(colon + 1);
+        if (ushort.TryParse(portText, out ushort parsed))
+        {
+            clientPort = parsed;
+            host = host.Substring(0, colon);
+        }
     }
 
     public void StartServer()
@@ -115,12 +135,15 @@ public class NetworkGameBootstrap : MonoBehaviour
         GUIStyle field = new GUIStyle(GUI.skin.textField) { fontSize = 28, fixedHeight = 50f };
         GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 28, fixedHeight = 60f };
 
-        GUILayout.BeginArea(new Rect(20f, 20f, 640f, 400f), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(20f, 20f, 640f, 480f), GUI.skin.box);
         GUILayout.Label("Name", label);
         nameInput = GUILayout.TextField(nameInput, field);
         GUILayout.Space(8f);
         GUILayout.Label("Server address", label);
         addressInput = GUILayout.TextField(addressInput, field);
+        GUILayout.Space(8f);
+        GUILayout.Label("Port", label);
+        portInput = GUILayout.TextField(portInput, field);
         GUILayout.Space(12f);
         if (GUILayout.Button("Host", button)) StartHost();
         GUILayout.Space(8f);

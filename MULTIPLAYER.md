@@ -33,8 +33,10 @@ Unity Transport 2.6.0 over UDP.
 Enter a **Name**, then:
 
 - **Local test:** Host in one instance, Client with `127.0.0.1` in another.
-- **Deployed server:** leave Host alone. Enter the playit.gg UDP address from
-  the Railway deployment and click **Client**.
+- **Deployed server:** leave Host alone. Enter the playit.gg UDP address and
+  port from the Railway deployment (for example `dismissed-panel.tun.ply.gg`
+  and `32091`), or paste `dismissed-panel.tun.ply.gg:32091` into the address
+  field, then click **Client**.
 
 Each connected player shows **"X joined"** on screen. Players spawn face to face
 at `X = -1.25` and `X = +1.25`, look/movement is owner-authoritative, and the
