@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.EventSystems;
 using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
@@ -133,17 +134,47 @@ public class JoystickCapsuleController : NetworkBehaviour
         if (joystick == null)
             joystick = FindAnyObjectByType<VariableJoystick>();
 
-        cursorLocked = !Application.isMobilePlatform;
-        if (cursorLocked)
+        SetCursorLocked(false);
+    }
+
+    private static void SetCursorLocked(bool locked)
+    {
+        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !locked;
+    }
+
+    private void HandleCursor()
+    {
+        if (Application.isMobilePlatform) return;
+
+        if (!NetworkGameBootstrap.GameStarted)
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (cursorLocked) SetCursorLocked(false);
+            cursorLocked = false;
+            return;
+        }
+
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            SetCursorLocked(false);
+            cursorLocked = false;
+            return;
+        }
+
+        if (!cursorLocked && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            SetCursorLocked(true);
+            cursorLocked = true;
         }
     }
 
     private void Update()
     {
-        if (!IsOwner || !NetworkGameBootstrap.GameStarted) return;
+        if (!IsOwner) return;
+
+        HandleCursor();
+        if (!NetworkGameBootstrap.GameStarted) return;
 
         HandleLook();
 

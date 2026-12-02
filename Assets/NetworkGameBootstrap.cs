@@ -25,12 +25,12 @@ public class NetworkGameBootstrap : NetworkBehaviour
     private readonly NetworkList<FixedString64Bytes> lobbyNames = new NetworkList<FixedString64Bytes>();
 
     [SerializeField] private GameObject playerPrefab;
-    [SerializeField] private string address = "127.0.0.1";
+    [SerializeField] private string address = "147.185.221.221";
     [SerializeField] private ushort port = 7777;
 
     private string nameInput = "Player";
     private string addressInput;
-    private string portInput = "7777";
+    private string portInput = "32091";
     private NetworkManager manager;
     private UnityTransport transport;
 
