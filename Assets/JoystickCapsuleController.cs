@@ -30,6 +30,11 @@ public class JoystickCapsuleController : NetworkBehaviour
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
 
+    public readonly NetworkVariable<int> RoomId =
+        new NetworkVariable<int>(-1,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
     private CharacterController controller;
     private float yaw;
     private float pitch;
@@ -42,21 +47,13 @@ public class JoystickCapsuleController : NetworkBehaviour
     {
         gameObject.tag = "Player";
         playerName.OnValueChanged += OnPlayerNameChanged;
+        RoomId.OnValueChanged += OnRoomChanged;
 
-        // Your own capsule is invisible in first person; other players' capsules show.
-        Renderer capsuleRenderer = GetComponent<Renderer>();
-        if (capsuleRenderer != null) capsuleRenderer.enabled = !IsOwner;
-
-        SetSpawnPoint();
+        UpdateVisibility();
 
         if (IsOwner)
             playerName.Value = new FixedString64Bytes(NetworkGameBootstrap.PlayerName);
-        if (IsOwner)
-        {
-            yaw = transform.eulerAngles.y;
-            pitch = 0f;
-            if (cameraTransform != null) cameraTransform.localRotation = Quaternion.identity;
-        }
+        if (IsOwner && RoomId.Value >= 0) ResetLocalView();
 
         if (cameraTransform == null) return;
         cameraTransform.gameObject.SetActive(IsOwner);
@@ -84,14 +81,35 @@ public class JoystickCapsuleController : NetworkBehaviour
         if (string.IsNullOrEmpty(name)) return;
 
         NetworkGameBootstrap.AddJoinMessage(name);
-        if (IsServer) NetworkGameBootstrap.AddLobbyName(name);
+    }
+
+    private void OnRoomChanged(int previous, int current)
+    {
+        if (current < 0) return;
+        SetSpawnPoint();
+        UpdateVisibility();
+        if (IsOwner) ResetLocalView();
+    }
+
+    private void UpdateVisibility()
+    {
+        Renderer capsuleRenderer = GetComponent<Renderer>();
+        if (capsuleRenderer != null)
+            capsuleRenderer.enabled = !IsOwner && NetworkGameBootstrap.SameRoom(RoomId.Value);
+    }
+
+    private void ResetLocalView()
+    {
+        yaw = transform.eulerAngles.y;
+        pitch = 0f;
+        if (cameraTransform != null) cameraTransform.localRotation = Quaternion.identity;
     }
 
     private void SetSpawnPoint()
     {
-        // Deterministic on every peer: host (client 0) left, first client right.
+        int room = RoomId.Value < 0 ? 0 : RoomId.Value;
         bool hostSide = OwnerClientId % 2 == 0;
-        float x = hostSide ? -1.25f : 1.25f;
+        float x = room * 20f + (hostSide ? -1.25f : 1.25f);
         float yawOffset = hostSide ? 90f : -90f;
         transform.SetPositionAndRotation(
             new Vector3(x, 1f, 0f),
@@ -101,6 +119,7 @@ public class JoystickCapsuleController : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         playerName.OnValueChanged -= OnPlayerNameChanged;
+        RoomId.OnValueChanged -= OnRoomChanged;
     }
 
     private void Awake()
@@ -147,7 +166,7 @@ public class JoystickCapsuleController : NetworkBehaviour
     {
         if (Application.isMobilePlatform) return;
 
-        if (!NetworkGameBootstrap.GameStarted)
+        if (!NetworkGameBootstrap.IsRoomStarted(RoomId.Value))
         {
             if (cursorLocked) SetCursorLocked(false);
             cursorLocked = false;
@@ -174,7 +193,7 @@ public class JoystickCapsuleController : NetworkBehaviour
         if (!IsOwner) return;
 
         HandleCursor();
-        if (!NetworkGameBootstrap.GameStarted) return;
+        if (!NetworkGameBootstrap.IsRoomStarted(RoomId.Value)) return;
 
         HandleLook();
 

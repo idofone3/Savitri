@@ -28,27 +28,20 @@ Unity Transport 2.6.0 over UDP.
 - Linux dedicated server: `build-linux-server.yml` builds only
   `Assets/Scenes/NightJoystick_Scene.unity` via `DedicatedServerBuild.Perform()`.
 
-## Lobby flow
+## Room flow
 
-1. Launch: enter **Name**, tunnel **address** and **port**.
-2. **Start Game (host)** creates the lobby — the first player is the host.
-3. Others click **Join** with the same tunnel address/port.
-4. The lobby shows tunnel address, latency, status, and every joined player name.
-5. The host clicks **Start Game** in the lobby — only then does gameplay begin.
-6. Movement and look are gated until the host starts the match.
+1. Launch: enter **Name** and click **Connect**. Address/port default to the
+   playit tunnel (`147.185.221.221:32091`). There is no local host mode.
+2. **Room browser** lists every room with its host name, player count, member
+   names, ping, and a **Join room N** button.
+3. **Create Room** makes you host of a new room.
+4. Players in a room see the member list. Only the host gets **Start Game**.
+5. When the host clicks Start Game, only that room enters gameplay; movement
+   and look unlock for that room's players.
+
+Players in other rooms are hidden and spawned far away so rooms don't interfere.
 
 Standalone builds open in a resizable window at 1280×720.
-
-## Connecting clients
-
-Enter a **Name**, then:
-
-- **Local test:** Host in one instance, **Join Local** (127.0.0.1:7777) in the other.
-  The default address/port are the playit tunnel — use **Join** for Railway, not for a local host.
-- **Deployed server:** leave Host alone. Enter the playit.gg UDP address and
-  port from the Railway deployment (for example `dismissed-panel.tun.ply.gg`
-  and `32091`), or paste `dismissed-panel.tun.ply.gg:32091` into the address
-  field, then click **Client**.
 
 Each connected player shows **"X joined"** on screen. Players spawn face to face
 at `X = -1.25` and `X = +1.25`, look/movement is owner-authoritative, and the
