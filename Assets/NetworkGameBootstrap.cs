@@ -332,8 +332,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
         if (localRoom >= 0) StartRoomServerRpc(localRoom);
     }
 
-    [ServerRpc]
-    private void CreateRoomServerRpc(FixedString64Bytes hostName, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void CreateRoomServerRpc(FixedString64Bytes hostName, RpcParams rpcParams = default)
     {
         int id = nextRoomId++;
         ulong hostClient = rpcParams.Receive.SenderClientId;
@@ -350,8 +350,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
         AssignRoom(hostClient, id);
     }
 
-    [ServerRpc]
-    private void JoinRoomServerRpc(int roomId, FixedString64Bytes playerName, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void JoinRoomServerRpc(int roomId, FixedString64Bytes playerName, RpcParams rpcParams = default)
     {
         for (int i = 0; i < rooms.Count; i++)
         {
@@ -366,8 +366,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
         }
     }
 
-    [ServerRpc]
-    private void StartRoomServerRpc(int roomId, ServerRpcParams rpcParams = default)
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    private void StartRoomServerRpc(int roomId, RpcParams rpcParams = default)
     {
         for (int i = 0; i < rooms.Count; i++)
         {
