@@ -130,7 +130,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     {
         Instance = this;
         Manager = NetworkManager.Singleton;
-        Transport = GetComponent<UnityTransport>();
+        Transport = Manager != null ? Manager.GetComponent<UnityTransport>() : null;
 
         string[] args = Environment.GetCommandLineArgs();
         for (int i = 0; i < args.Length - 1; i++)
