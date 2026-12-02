@@ -128,14 +128,35 @@ public class NetworkGameBootstrap : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         Instance = this;
-        if (connectButton == null && UiSource != null)
+        EnsureUi();
+    }
+
+    private void EnsureUi()
+    {
+        if (connectButton != null) return;
+
+        NetworkGameBootstrap source = UiSource;
+        if (source == null || source == this || source.connectButton == null)
         {
-            CopyUiFrom(UiSource);
-            WireButton(connectButton, Connect);
-            WireButton(createRoomButton, CreateRoom);
-            WireButton(startGameButton, StartMatch);
-            ShowOnly(connectPanel);
+            foreach (NetworkGameBootstrap candidate in Resources.FindObjectsOfTypeAll<NetworkGameBootstrap>())
+            {
+                if (candidate != this && candidate.connectButton != null)
+                {
+                    source = candidate;
+                    UiSource = candidate;
+                    break;
+                }
+            }
         }
+
+        if (source == null || source.connectButton == null) return;
+
+        CopyUiFrom(source);
+        WireButton(connectButton, Connect);
+        WireButton(createRoomButton, CreateRoom);
+        WireButton(startGameButton, StartMatch);
+        ShowOnly(connectPanel);
+        Debug.Log("NetworkGameBootstrap: UI references restored on spawned copy.");
     }
 
     private void CopyUiFrom(NetworkGameBootstrap source)
@@ -261,6 +282,11 @@ public class NetworkGameBootstrap : NetworkBehaviour
     private void Update()
     {
         if (!IsSpawned) return;
+        if (connectButton == null)
+        {
+            EnsureUi();
+            if (connectButton == null) return;
+        }
         if (Manager == null || !Manager.IsListening)
         {
             ShowOnly(connectPanel);
@@ -383,6 +409,12 @@ public class NetworkGameBootstrap : NetworkBehaviour
         string name = nameField != null && !string.IsNullOrWhiteSpace(nameField.text) ? nameField.text.Trim() : "Player";
         if (name.Length > 24) name = name.Substring(0, 24);
         PlayerName = name;
+        ConnectionStatus = "Connecting...";
+        if (connectStatusText != null) connectStatusText.text = ConnectionStatus;
+
+        Debug.Log("NetworkGameBootstrap: Connect clicked -> " + addressInput() + ":" + portInputValue() +
+                  " | manager=" + (Manager != null) + " | transport=" + (Transport != null));
+
         if (Manager == null || Transport == null) return;
 
         string host = addressInput();
