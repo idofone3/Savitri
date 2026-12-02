@@ -28,6 +28,17 @@ Unity Transport 2.6.0 over UDP.
 - Linux dedicated server: `build-linux-server.yml` builds only
   `Assets/Scenes/NightJoystick_Scene.unity` via `DedicatedServerBuild.Perform()`.
 
+## Lobby flow
+
+1. Launch: enter **Name**, tunnel **address** and **port**.
+2. **Start Game (host)** creates the lobby — the first player is the host.
+3. Others click **Join** with the same tunnel address/port.
+4. The lobby shows tunnel address, latency, status, and every joined player name.
+5. The host clicks **Start Game** in the lobby — only then does gameplay begin.
+6. Movement and look are gated until the host starts the match.
+
+Standalone builds open in a resizable window at 1280×720.
+
 ## Connecting clients
 
 Enter a **Name**, then:

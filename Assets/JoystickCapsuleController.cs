@@ -79,8 +79,11 @@ public class JoystickCapsuleController : NetworkBehaviour
 
     private void OnPlayerNameChanged(FixedString64Bytes previous, FixedString64Bytes current)
     {
-        if (!string.IsNullOrEmpty(current.ToString()))
-            NetworkGameBootstrap.AddJoinMessage(current.ToString());
+        string name = current.ToString();
+        if (string.IsNullOrEmpty(name)) return;
+
+        NetworkGameBootstrap.AddJoinMessage(name);
+        if (IsServer) NetworkGameBootstrap.AddLobbyName(name);
     }
 
     private void SetSpawnPoint()
@@ -140,7 +143,7 @@ public class JoystickCapsuleController : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsOwner) return;
+        if (!IsOwner || !NetworkGameBootstrap.GameStarted) return;
 
         HandleLook();
 
