@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
@@ -350,8 +351,6 @@ public class NetworkGameBootstrap : NetworkBehaviour
         string name = nameField != null && !string.IsNullOrWhiteSpace(nameField.text) ? nameField.text.Trim() : "Player";
         if (name.Length > 24) name = name.Substring(0, 24);
         PlayerName = name;
-        ConnectionStatus = "Connecting to " + addressInput() + ":" + portInputValue() + "...";
-
         if (Manager == null || Transport == null) return;
 
         string host = addressInput();
@@ -361,6 +360,42 @@ public class NetworkGameBootstrap : NetworkBehaviour
         {
             clientPort = embedded;
             host = host.Substring(0, colon);
+        }
+
+        ConnectionStatus = "Connecting to " + host + ":" + clientPort + "...";
+
+        if (Manager.IsListening)
+        {
+            if (Manager.IsConnectedClient)
+            {
+                ConnectionStatus = "Already connected as " + PlayerName;
+                return;
+            }
+
+            StartCoroutine(RestartClient(host, clientPort));
+            return;
+        }
+
+        Transport.SetConnectionData(host, clientPort);
+        Manager.StartClient();
+    }
+
+    private IEnumerator RestartClient(string host, ushort clientPort)
+    {
+        ConnectionStatus = "Resetting previous connection...";
+        Manager.Shutdown();
+
+        float elapsed = 0f;
+        while (Manager.IsListening && elapsed < 5f)
+        {
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        if (Manager.IsListening)
+        {
+            ConnectionStatus = "Could not reset connection - try again";
+            yield break;
         }
 
         Transport.SetConnectionData(host, clientPort);
