@@ -50,6 +50,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     [SerializeField] private GameObject playerPrefab;
     [SerializeField] private string address = "147.185.221.221";
     [SerializeField] private ushort port = 32091;
+    [SerializeField] private ushort serverPort = 7777;
 
     [Header("Panels")]
     [SerializeField] private GameObject connectPanel;
@@ -130,6 +131,16 @@ public class NetworkGameBootstrap : NetworkBehaviour
         Instance = this;
         Manager = NetworkManager.Singleton;
         Transport = GetComponent<UnityTransport>();
+
+        string[] args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "-port", StringComparison.OrdinalIgnoreCase) &&
+                ushort.TryParse(args[i + 1], out ushort parsed))
+            {
+                serverPort = parsed;
+            }
+        }
     }
 
     private void Start()
@@ -153,6 +164,10 @@ public class NetworkGameBootstrap : NetworkBehaviour
         SetText(nameField, "Player");
         SetText(addressField, address);
         SetText(portField, port.ToString());
+
+#if UNITY_SERVER
+        StartServer();
+#endif
 
         ShowOnly(connectPanel);
     }
@@ -199,6 +214,9 @@ public class NetworkGameBootstrap : NetworkBehaviour
             if (connectStatusText != null) connectStatusText.text = ConnectionStatus;
             return;
         }
+
+        if (Manager.IsClient && Manager.IsConnectedClient)
+            ConnectionStatus = "Connected as " + PlayerName;
 
         int localRoom = LocalRoomId();
         if (localRoom < 0)
@@ -289,6 +307,15 @@ public class NetworkGameBootstrap : NetworkBehaviour
         if (lobbyPlayersText != null) lobbyPlayersText.text = "Players:\n" + Members(roomId);
         if (startGameButton != null) startGameButton.gameObject.SetActive(IsLocalRoomHost());
         if (waitingText != null) waitingText.SetActive(!IsLocalRoomHost());
+    }
+
+    public void StartServer()
+    {
+        if (Manager == null || Transport == null) return;
+        Transport.SetConnectionData("0.0.0.0", serverPort);
+        ConnectionStatus = "Server listening on UDP " + serverPort;
+        Manager.StartServer();
+        Debug.Log("NetworkGameBootstrap: server listening on UDP " + serverPort);
     }
 
     public void Connect()
