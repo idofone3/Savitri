@@ -131,6 +131,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     {
         if (!CommitName()) return;
         Configure();
+        transport?.SetConnectionData("0.0.0.0", port);
         ConnectionStatus = "Starting lobby on port " + port + "...";
         if (manager != null) manager.StartHost();
     }
@@ -148,6 +149,13 @@ public class NetworkGameBootstrap : NetworkBehaviour
         transport.SetConnectionData(host, clientPort);
         ConnectionStatus = "Joining " + host + ":" + clientPort + "...";
         manager.StartClient();
+    }
+
+    public void JoinLocal()
+    {
+        addressInput = "127.0.0.1";
+        portInput = "7777";
+        StartClient();
     }
 
     public void StartServer()
@@ -188,7 +196,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     private string LatencyText()
     {
-        if (transport == null || manager == null || !manager.IsClient) return "0 ms (host)";
+        if (manager != null && manager.IsHost) return "host (local)";
+        if (transport == null || manager == null || !manager.IsClient) return "waiting";
         return transport.GetCurrentRtt(NetworkManager.ServerClientId) + " ms";
     }
 
@@ -209,7 +218,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
         GUIStyle field = new GUIStyle(GUI.skin.textField) { fontSize = 28, fixedHeight = 50f };
         GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 28, fixedHeight = 60f };
 
-        GUILayout.BeginArea(new Rect(20f, 20f, 640f, 480f), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(20f, 20f, 640f, 560f), GUI.skin.box);
         GUILayout.Label("Name", label);
         nameInput = GUILayout.TextField(nameInput, field);
         GUILayout.Space(8f);
@@ -222,6 +231,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
         if (GUILayout.Button("Start Game (host)", button)) StartHost();
         GUILayout.Space(8f);
         if (GUILayout.Button("Join", button)) StartClient();
+        GUILayout.Space(8f);
+        if (GUILayout.Button("Join Local (127.0.0.1:7777)", button)) JoinLocal();
         GUILayout.EndArea();
     }
 

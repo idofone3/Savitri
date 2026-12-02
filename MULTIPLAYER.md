@@ -43,7 +43,8 @@ Standalone builds open in a resizable window at 1280×720.
 
 Enter a **Name**, then:
 
-- **Local test:** Host in one instance, Client with `127.0.0.1` in another.
+- **Local test:** Host in one instance, **Join Local** (127.0.0.1:7777) in the other.
+  The default address/port are the playit tunnel — use **Join** for Railway, not for a local host.
 - **Deployed server:** leave Host alone. Enter the playit.gg UDP address and
   port from the Railway deployment (for example `dismissed-panel.tun.ply.gg`
   and `32091`), or paste `dismissed-panel.tun.ply.gg:32091` into the address
