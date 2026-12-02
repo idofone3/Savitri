@@ -48,6 +48,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     [Header("Network")]
     [SerializeField] private GameObject playerPrefab;
+    [SerializeField] private GameObject roomStatePrefab;
     [SerializeField] private string address = "147.185.221.221";
     [SerializeField] private ushort port = 32091;
     [SerializeField] private ushort serverPort = 7777;
@@ -154,6 +155,17 @@ public class NetworkGameBootstrap : NetworkBehaviour
             {
                 if (Transport != null) Manager.NetworkConfig.NetworkTransport = Transport;
                 if (playerPrefab != null) Manager.NetworkConfig.PlayerPrefab = playerPrefab;
+
+                if (roomStatePrefab != null && Manager.NetworkConfig.Prefabs != null)
+                {
+                    bool registered = false;
+                    foreach (NetworkPrefab entry in Manager.NetworkConfig.Prefabs.Prefabs)
+                    {
+                        if (entry.Prefab == roomStatePrefab) { registered = true; break; }
+                    }
+                    if (!registered)
+                        Manager.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = roomStatePrefab });
+                }
             }
         }
 
@@ -174,7 +186,9 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     private static void WireButton(Button button, UnityEngine.Events.UnityAction action)
     {
-        if (button != null) button.onClick.AddListener(action);
+        if (button == null) return;
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(action);
     }
 
     private static void SetText(InputField field, string value)
@@ -208,6 +222,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     private void Update()
     {
+        if (!IsSpawned) return;
         if (Manager == null || !Manager.IsListening)
         {
             ShowOnly(connectPanel);
@@ -315,7 +330,13 @@ public class NetworkGameBootstrap : NetworkBehaviour
         Transport.SetConnectionData("0.0.0.0", serverPort);
         ConnectionStatus = "Server listening on UDP " + serverPort;
         Manager.StartServer();
-        Debug.Log("NetworkGameBootstrap: server listening on UDP " + serverPort);
+        if (roomStatePrefab != null)
+        {
+            NetworkObject roomObject = roomStatePrefab.GetComponent<NetworkObject>();
+            if (roomObject != null) Manager.SpawnManager.InstantiateAndSpawn(roomObject);
+        }
+        Debug.Log("NetworkGameBootstrap: server listening on UDP " + serverPort +
+                  ", room state spawned=" + (roomStatePrefab != null));
     }
 
     public void Connect()

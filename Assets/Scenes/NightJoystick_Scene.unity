@@ -659,6 +659,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NetworkGameBootstrap
   ShowTopMostFoldoutHeaderGroup: 1
   playerPrefab: {fileID: 8519217150733858329, guid: 856cc0d0210ea044892c6e159ec91610, type: 3}
+  roomStatePrefab: {fileID: 8655083507065549531, guid: fe515e8f03c777743970bc7ad128e61f, type: 3}
   address: 147.185.221.221
   port: 32091
   serverPort: 7777
