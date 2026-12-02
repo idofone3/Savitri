@@ -39,6 +39,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     public static string ConnectionStatus { get; private set; } = "Not connected";
 
     private static NetworkGameBootstrap Instance;
+    private static bool serverAutoStarted;
     private static NetworkManager Manager;
     private static UnityTransport Transport;
     private static readonly List<string> JoinMessages = new List<string>();
@@ -178,7 +179,11 @@ public class NetworkGameBootstrap : NetworkBehaviour
         SetText(portField, port.ToString());
 
 #if UNITY_SERVER
-        StartServer();
+        if (!serverAutoStarted && Manager != null && !Manager.IsServer && !Manager.IsListening)
+        {
+            serverAutoStarted = true;
+            StartServer();
+        }
 #endif
 
         ShowOnly(connectPanel);
@@ -327,6 +332,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     public void StartServer()
     {
         if (Manager == null || Transport == null) return;
+        if (Manager.IsServer || Manager.IsListening) return;
         Transport.SetConnectionData("0.0.0.0", serverPort);
         ConnectionStatus = "Server listening on UDP " + serverPort;
         Manager.StartServer();
