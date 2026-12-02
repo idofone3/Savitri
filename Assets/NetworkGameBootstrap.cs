@@ -4,10 +4,11 @@ using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
-/// Connects to the dedicated server, then runs a room browser + lobby.
-/// Rooms and their members are server-authoritative and replicated to all clients.
+/// UI-driven connection + room browser for the dedicated server.
+/// Rooms are server-authoritative and replicated to every client.
 /// </summary>
 public class NetworkGameBootstrap : NetworkBehaviour
 {
@@ -36,24 +37,49 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     public static string PlayerName { get; private set; } = "Player";
     public static string ConnectionStatus { get; private set; } = "Not connected";
-    public static NetworkList<RoomInfo> Rooms => Instance?.rooms;
-    public static NetworkList<FixedString128Bytes> RoomMembers => Instance?.roomMembers;
 
     private static NetworkGameBootstrap Instance;
-    private static readonly List<string> JoinMessages = new List<string>();
     private static NetworkManager Manager;
     private static UnityTransport Transport;
+    private static readonly List<string> JoinMessages = new List<string>();
 
     private readonly NetworkList<RoomInfo> rooms = new NetworkList<RoomInfo>();
     private readonly NetworkList<FixedString128Bytes> roomMembers = new NetworkList<FixedString128Bytes>();
 
+    [Header("Network")]
     [SerializeField] private GameObject playerPrefab;
     [SerializeField] private string address = "147.185.221.221";
     [SerializeField] private ushort port = 32091;
 
-    private string nameInput = "Player";
-    private string addressInput;
-    private string portInput = "32091";
+    [Header("Panels")]
+    [SerializeField] private GameObject connectPanel;
+    [SerializeField] private GameObject roomBrowserPanel;
+    [SerializeField] private GameObject roomLobbyPanel;
+    [SerializeField] private GameObject hudPanel;
+
+    [Header("Connect")]
+    [SerializeField] private InputField nameField;
+    [SerializeField] private InputField addressField;
+    [SerializeField] private InputField portField;
+    [SerializeField] private Button connectButton;
+    [SerializeField] private Text connectStatusText;
+
+    [Header("Room browser")]
+    [SerializeField] private RectTransform roomListContainer;
+    [SerializeField] private GameObject roomRowTemplate;
+    [SerializeField] private Button createRoomButton;
+    [SerializeField] private Text browserStatusText;
+
+    [Header("Room lobby")]
+    [SerializeField] private Text lobbyTitleText;
+    [SerializeField] private Text lobbyPlayersText;
+    [SerializeField] private Button startGameButton;
+    [SerializeField] private GameObject waitingText;
+
+    [Header("HUD")]
+    [SerializeField] private Text hudText;
+
+    private string roomSignature = string.Empty;
     private int nextRoomId = 1;
 
     public static void AddJoinMessage(string name)
@@ -64,13 +90,16 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     public static int LocalRoomId()
     {
-        if (Manager == null || !Manager.IsClient || Manager.LocalClient.PlayerObject == null) return -1;
-        return Manager.LocalClient.PlayerObject.GetComponent<JoystickCapsuleController>().RoomId.Value;
+        if (Manager == null || !Manager.IsClient || Manager.LocalClient == null ||
+            Manager.LocalClient.PlayerObject == null) return -1;
+
+        JoystickCapsuleController controller = Manager.LocalClient.PlayerObject.GetComponent<JoystickCapsuleController>();
+        return controller == null ? -1 : controller.RoomId.Value;
     }
 
     public static bool IsRoomStarted(int roomId)
     {
-        if (Instance == null) return false;
+        if (Instance == null || roomId < 0) return false;
         foreach (RoomInfo room in Instance.rooms)
             if (room.Id == roomId) return room.Started;
         return false;
@@ -79,9 +108,13 @@ public class NetworkGameBootstrap : NetworkBehaviour
     public static bool IsLocalRoomHost()
     {
         int localRoom = LocalRoomId();
-        if (Instance == null || localRoom < 0) return false;
+        if (Manager == null || Instance == null || localRoom < 0) return false;
+
         foreach (RoomInfo room in Instance.rooms)
-            if (room.Id == localRoom) return room.HostClientId == (int)Manager.LocalClientId;
+        {
+            if (room.Id != localRoom) continue;
+            return room.HostClientId == (int)Manager.LocalClientId;
+        }
         return false;
     }
 
@@ -97,8 +130,6 @@ public class NetworkGameBootstrap : NetworkBehaviour
         Instance = this;
         Manager = NetworkManager.Singleton;
         Transport = GetComponent<UnityTransport>();
-        addressInput = address;
-        portInput = port.ToString();
     }
 
     private void Start()
@@ -108,13 +139,32 @@ public class NetworkGameBootstrap : NetworkBehaviour
         {
             Manager.OnClientConnectedCallback += OnClientConnected;
             Manager.OnClientDisconnectCallback += OnClientDisconnected;
+            if (Manager.NetworkConfig != null)
+            {
+                if (Transport != null) Manager.NetworkConfig.NetworkTransport = Transport;
+                if (playerPrefab != null) Manager.NetworkConfig.PlayerPrefab = playerPrefab;
+            }
         }
 
-        if (Manager != null && Manager.NetworkConfig != null)
-        {
-            if (Transport != null) Manager.NetworkConfig.NetworkTransport = Transport;
-            if (playerPrefab != null) Manager.NetworkConfig.PlayerPrefab = playerPrefab;
-        }
+        WireButton(connectButton, Connect);
+        WireButton(createRoomButton, CreateRoom);
+        WireButton(startGameButton, StartMatch);
+
+        SetText(nameField, "Player");
+        SetText(addressField, address);
+        SetText(portField, port.ToString());
+
+        ShowOnly(connectPanel);
+    }
+
+    private static void WireButton(Button button, UnityEngine.Events.UnityAction action)
+    {
+        if (button != null) button.onClick.AddListener(action);
+    }
+
+    private static void SetText(InputField field, string value)
+    {
+        if (field != null) field.text = value;
     }
 
     public override void OnDestroy()
@@ -141,39 +191,140 @@ public class NetworkGameBootstrap : NetworkBehaviour
         }
     }
 
+    private void Update()
+    {
+        if (Manager == null || !Manager.IsListening)
+        {
+            ShowOnly(connectPanel);
+            if (connectStatusText != null) connectStatusText.text = ConnectionStatus;
+            return;
+        }
+
+        int localRoom = LocalRoomId();
+        if (localRoom < 0)
+        {
+            ShowOnly(roomBrowserPanel);
+            RefreshRoomList();
+            if (browserStatusText != null) browserStatusText.text = ConnectionStatus + "   |   Ping: " + LatencyText();
+            return;
+        }
+
+        if (!IsRoomStarted(localRoom))
+        {
+            ShowOnly(roomLobbyPanel);
+            RefreshRoomLobby(localRoom);
+            return;
+        }
+
+        ShowOnly(hudPanel);
+        if (hudText != null) hudText.text = ConnectionStatus + "   |   Room " + localRoom + "   |   Ping: " + LatencyText();
+    }
+
+    private void ShowOnly(GameObject active)
+    {
+        SetActive(connectPanel, active == connectPanel);
+        SetActive(roomBrowserPanel, active == roomBrowserPanel);
+        SetActive(roomLobbyPanel, active == roomLobbyPanel);
+        SetActive(hudPanel, active == hudPanel);
+    }
+
+    private static void SetActive(GameObject target, bool value)
+    {
+        if (target != null && target.activeSelf != value) target.SetActive(value);
+    }
+
+    private void RefreshRoomList()
+    {
+        if (roomListContainer == null || roomRowTemplate == null) return;
+
+        string signature = rooms.Count.ToString();
+        foreach (RoomInfo room in rooms)
+            signature += "|" + room.Id + ":" + room.HostName + ":" + room.PlayerCount + ":" + room.Started;
+
+        if (signature == roomSignature) return;
+        roomSignature = signature;
+
+        foreach (Transform child in roomListContainer)
+            if (child.name.StartsWith("RoomRow")) Destroy(child.gameObject);
+
+        foreach (RoomInfo room in rooms)
+        {
+            GameObject row = Instantiate(roomRowTemplate, roomListContainer);
+            row.name = "RoomRow_" + room.Id;
+            row.SetActive(true);
+
+            Text label = row.GetComponentInChildren<Text>();
+            if (label != null)
+            {
+                string status = room.Started ? "  [IN GAME]" : "";
+                label.text = "Room " + room.Id + "  |  Host: " + room.HostName +
+                             "  |  " + room.PlayerCount + " player(s)" + status + "\n" + Members(room.Id);
+            }
+
+            Button join = row.GetComponentInChildren<Button>();
+            if (join != null)
+            {
+                int captured = room.Id;
+                join.onClick.RemoveAllListeners();
+                join.onClick.AddListener(() => JoinRoom(captured));
+            }
+        }
+    }
+
+    private string Members(int roomId)
+    {
+        string result = "";
+        foreach (FixedString128Bytes entry in roomMembers)
+        {
+            string text = entry.ToString();
+            string prefix = roomId + ":";
+            if (text.StartsWith(prefix)) result += "   - " + text.Substring(prefix.Length) + "\n";
+        }
+        return result.TrimEnd('\n');
+    }
+
+    private void RefreshRoomLobby(int roomId)
+    {
+        if (lobbyTitleText != null) lobbyTitleText.text = "Room " + roomId;
+        if (lobbyPlayersText != null) lobbyPlayersText.text = "Players:\n" + Members(roomId);
+        if (startGameButton != null) startGameButton.gameObject.SetActive(IsLocalRoomHost());
+        if (waitingText != null) waitingText.SetActive(!IsLocalRoomHost());
+    }
+
     public void Connect()
     {
-        if (string.IsNullOrWhiteSpace(nameInput)) nameInput = "Player";
-        PlayerName = nameInput.Trim();
-        if (PlayerName.Length > 24) PlayerName = PlayerName.Substring(0, 24);
-        nameInput = PlayerName;
+        string name = nameField != null && !string.IsNullOrWhiteSpace(nameField.text) ? nameField.text.Trim() : "Player";
+        if (name.Length > 24) name = name.Substring(0, 24);
+        PlayerName = name;
+        ConnectionStatus = "Connecting to " + addressInput() + ":" + portInputValue() + "...";
 
         if (Manager == null || Transport == null) return;
 
-        string host = addressInput.Trim();
-        ushort clientPort = ushort.TryParse(portInput, out ushort parsed) ? parsed : port;
+        string host = addressInput();
+        ushort clientPort = portInputValue();
         int colon = host.LastIndexOf(':');
-        if (colon > 0 && colon < host.Length - 1 &&
-            ushort.TryParse(host.Substring(colon + 1), out ushort embedded))
+        if (colon > 0 && colon < host.Length - 1 && ushort.TryParse(host.Substring(colon + 1), out ushort embedded))
         {
             clientPort = embedded;
             host = host.Substring(0, colon);
         }
 
         Transport.SetConnectionData(host, clientPort);
-        ConnectionStatus = "Connecting to " + host + ":" + clientPort + "...";
         Manager.StartClient();
     }
 
-    public void CreateRoom()
+    private string addressInput() => addressField != null && !string.IsNullOrWhiteSpace(addressField.text)
+        ? addressField.text.Trim() : address;
+
+    private ushort portInputValue()
     {
-        CreateRoomServerRpc(new FixedString64Bytes(PlayerName));
+        if (portField != null && ushort.TryParse(portField.text.Trim(), out ushort parsed)) return parsed;
+        return port;
     }
 
-    public void JoinRoom(int roomId)
-    {
-        JoinRoomServerRpc(roomId, new FixedString64Bytes(PlayerName));
-    }
+    public void CreateRoom() => CreateRoomServerRpc(new FixedString64Bytes(PlayerName));
+
+    public void JoinRoom(int roomId) => JoinRoomServerRpc(roomId, new FixedString64Bytes(PlayerName));
 
     public void StartMatch()
     {
@@ -202,7 +353,6 @@ public class NetworkGameBootstrap : NetworkBehaviour
     [ServerRpc]
     private void JoinRoomServerRpc(int roomId, FixedString64Bytes playerName, ServerRpcParams rpcParams = default)
     {
-        ulong clientId = rpcParams.Receive.SenderClientId;
         for (int i = 0; i < rooms.Count; i++)
         {
             RoomInfo room = rooms[i];
@@ -211,7 +361,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
             room.PlayerCount++;
             rooms[i] = room;
             roomMembers.Add(MemberEntry(roomId, playerName.ToString()));
-            AssignRoom(clientId, roomId);
+            AssignRoom(rpcParams.Receive.SenderClientId, roomId);
             return;
         }
     }
@@ -231,10 +381,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
         }
     }
 
-    private static FixedString128Bytes MemberEntry(int roomId, string name)
-    {
-        return new FixedString128Bytes(roomId + ":" + name);
-    }
+    private static FixedString128Bytes MemberEntry(int roomId, string name) =>
+        new FixedString128Bytes(roomId + ":" + name);
 
     private static void AssignRoom(ulong clientId, int roomId)
     {
@@ -245,127 +393,8 @@ public class NetworkGameBootstrap : NetworkBehaviour
 
     private string LatencyText()
     {
-        if (Manager != null && Manager.IsClient)
+        if (Manager != null && Manager.IsClient && Transport != null)
             return Transport.GetCurrentRtt(NetworkManager.ServerClientId) + " ms";
-        return "connecting...";
-    }
-
-    private void OnGUI()
-    {
-#if !UNITY_SERVER
-        if (Manager == null || !Manager.IsListening) DrawConnect();
-        else if (LocalRoomId() < 0) DrawRoomBrowser();
-        else if (!IsRoomStarted(LocalRoomId())) DrawRoomLobby();
-        else DrawInGameStatus();
-
-        DrawJoinMessages();
-#endif
-    }
-
-    private void DrawConnect()
-    {
-        GUIStyle label = new GUIStyle(GUI.skin.label) { fontSize = 28 };
-        GUIStyle field = new GUIStyle(GUI.skin.textField) { fontSize = 28, fixedHeight = 50f };
-        GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 28, fixedHeight = 60f };
-
-        GUILayout.BeginArea(new Rect(20f, 20f, 640f, 480f), GUI.skin.box);
-        GUILayout.Label("Name", label);
-        nameInput = GUILayout.TextField(nameInput, field);
-        GUILayout.Space(8f);
-        GUILayout.Label("Server address", label);
-        addressInput = GUILayout.TextField(addressInput, field);
-        GUILayout.Space(8f);
-        GUILayout.Label("Port", label);
-        portInput = GUILayout.TextField(portInput, field);
-        GUILayout.Space(12f);
-        GUILayout.Label(ConnectionStatus, label);
-        GUILayout.Space(8f);
-        if (GUILayout.Button("Connect", button)) Connect();
-        GUILayout.EndArea();
-    }
-
-    private void DrawRoomBrowser()
-    {
-        GUIStyle label = new GUIStyle(GUI.skin.label) { fontSize = 26 };
-        GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 26, fixedHeight = 50f };
-
-        GUILayout.BeginArea(new Rect(20f, 20f, 760f, 720f), GUI.skin.box);
-        GUILayout.Label("Available rooms", label);
-        GUILayout.Label("Ping: " + LatencyText(), label);
-        GUILayout.Space(10f);
-
-        if (Rooms != null)
-        {
-            foreach (RoomInfo room in Rooms)
-            {
-                GUILayout.Label("Room " + room.Id + " - host " + room.HostName +
-                                " - " + room.PlayerCount + " player(s)" + (room.Started ? " - IN GAME" : ""), label);
-                if (RoomMembers != null)
-                {
-                    foreach (FixedString128Bytes entry in RoomMembers)
-                    {
-                        string text = entry.ToString();
-                        if (text.StartsWith(room.Id + ":")) GUILayout.Label("   " + text.Substring(room.Id.ToString().Length + 1), label);
-                    }
-                }
-                if (GUILayout.Button("Join room " + room.Id, button)) JoinRoom(room.Id);
-                GUILayout.Space(8f);
-            }
-        }
-
-        GUILayout.Space(10f);
-        if (GUILayout.Button("Create Room", button)) CreateRoom();
-        GUILayout.EndArea();
-    }
-
-    private void DrawRoomLobby()
-    {
-        GUIStyle label = new GUIStyle(GUI.skin.label) { fontSize = 26 };
-        GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 26, fixedHeight = 50f };
-        int localRoom = LocalRoomId();
-
-        GUILayout.BeginArea(new Rect(20f, 20f, 760f, 560f), GUI.skin.box);
-        GUILayout.Label("Room " + localRoom, label);
-        GUILayout.Label("Ping: " + LatencyText(), label);
-        GUILayout.Label("Players:", label);
-
-        if (RoomMembers != null)
-        {
-            foreach (FixedString128Bytes entry in RoomMembers)
-            {
-                string text = entry.ToString();
-                if (text.StartsWith(localRoom + ":"))
-                    GUILayout.Label("   " + text.Substring(localRoom.ToString().Length + 1), label);
-            }
-        }
-
-        GUILayout.Space(10f);
-        if (IsLocalRoomHost())
-        {
-            if (GUILayout.Button("Start Game", button)) StartMatch();
-        }
-        else
-        {
-            GUILayout.Label("Waiting for host to start the game...", label);
-        }
-        GUILayout.EndArea();
-    }
-
-    private void DrawInGameStatus()
-    {
-        GUIStyle label = new GUIStyle(GUI.skin.label) { fontSize = 22 };
-        GUILayout.BeginArea(new Rect(20f, 20f, 520f, 100f), GUI.skin.box);
-        GUILayout.Label(ConnectionStatus + " | " + LatencyText(), label);
-        GUILayout.EndArea();
-    }
-
-    private static void DrawJoinMessages()
-    {
-        if (JoinMessages.Count == 0) return;
-        GUIStyle style = new GUIStyle(GUI.skin.label) { fontSize = 26 };
-        Rect rect = new Rect(Screen.width - 460f, 20f, 440f, JoinMessages.Count * 36f + 20f);
-        GUILayout.BeginArea(rect);
-        foreach (string message in JoinMessages) GUILayout.Label(message, style);
-        GUILayout.EndArea();
+        return "-- ms";
     }
 }
