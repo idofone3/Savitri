@@ -40,6 +40,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     public static string ConnectionStatus { get; private set; } = "Not connected";
 
     private static NetworkGameBootstrap Instance;
+    private static NetworkGameBootstrap UiSource;
     private static bool serverAutoStarted;
     private static NetworkManager Manager;
     private static UnityTransport Transport;
@@ -127,11 +128,42 @@ public class NetworkGameBootstrap : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         Instance = this;
+        if (connectButton == null && UiSource != null)
+        {
+            CopyUiFrom(UiSource);
+            WireButton(connectButton, Connect);
+            WireButton(createRoomButton, CreateRoom);
+            WireButton(startGameButton, StartMatch);
+            ShowOnly(connectPanel);
+        }
+    }
+
+    private void CopyUiFrom(NetworkGameBootstrap source)
+    {
+        connectPanel = source.connectPanel;
+        roomBrowserPanel = source.roomBrowserPanel;
+        roomLobbyPanel = source.roomLobbyPanel;
+        hudPanel = source.hudPanel;
+        nameField = source.nameField;
+        addressField = source.addressField;
+        portField = source.portField;
+        connectButton = source.connectButton;
+        connectStatusText = source.connectStatusText;
+        roomListContainer = source.roomListContainer;
+        roomRowTemplate = source.roomRowTemplate;
+        createRoomButton = source.createRoomButton;
+        browserStatusText = source.browserStatusText;
+        lobbyTitleText = source.lobbyTitleText;
+        lobbyPlayersText = source.lobbyPlayersText;
+        startGameButton = source.startGameButton;
+        waitingText = source.waitingText;
+        hudText = source.hudText;
     }
 
     private void Awake()
     {
         Instance = this;
+        if (connectButton != null && UiSource == null) UiSource = this;
         Manager = NetworkManager.Singleton;
         Transport = Manager != null ? Manager.GetComponent<UnityTransport>() : null;
 
