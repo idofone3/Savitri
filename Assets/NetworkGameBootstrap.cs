@@ -52,7 +52,7 @@ public class NetworkGameBootstrap : NetworkBehaviour
     [Header("Network")]
     [SerializeField] private GameObject playerPrefab;
     [SerializeField] private GameObject roomStatePrefab;
-    [SerializeField] private string address = "147.185.221.221";
+    [SerializeField] private string address = "dismissed-panel.tun.ply.gg";
     [SerializeField] private ushort port = 32091;
     [SerializeField] private ushort serverPort = 7777;
 
